@@ -12,7 +12,6 @@ import {
   listenCompanyApplicants,
   listenCompanyJobs,
   listenCompanyExamAttempts,
-  fetchExamAttemptViolations,
   fetchCompanyExams,
   fetchCompanyChallenges,
   fetchCompanyChallengeSubmissions,
@@ -23,7 +22,6 @@ import {
   CompanyJob,
   CompanyExam,
   CompanyExamAttempt,
-  CompanyExamViolation,
   CompanyChallenge,
   CompanyChallengeSubmission,
 } from "@/lib/company-portal-service";
@@ -43,7 +41,6 @@ import {
   CheckCircle2,
   KeyRound,
   ShieldAlert,
-  Camera,
   FolderCode,
 } from "lucide-react";
 
@@ -76,9 +73,6 @@ function CompanyApplicantsContent() {
   const [customChallengeTitle, setCustomChallengeTitle] = useState<string>("");
   const [customChallengeBrief, setCustomChallengeBrief] = useState<string>("");
   const [assigningChallenge, setAssigningChallenge] = useState(false);
-  const [expandedProctoringAttemptId, setExpandedProctoringAttemptId] = useState<string | null>(null);
-  const [attemptViolationsMap, setAttemptViolationsMap] = useState<Record<string, CompanyExamViolation[]>>({});
-  const [loadingViolationsForId, setLoadingViolationsForId] = useState<string | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [generatingAi, setGeneratingAi] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -171,20 +165,6 @@ function CompanyApplicantsContent() {
       (a) => a.applicationId !== app.id && a.candidateId && a.candidateId === app.candidateId
     );
     return [...exactApp, ...otherSameCandidate];
-  };
-
-  const handleToggleAttemptProctoring = async (attempt: CompanyExamAttempt) => {
-    if (expandedProctoringAttemptId === attempt.id) {
-      setExpandedProctoringAttemptId(null);
-      return;
-    }
-    setExpandedProctoringAttemptId(attempt.id);
-    if (!attemptViolationsMap[attempt.id] && auth.currentUser) {
-      setLoadingViolationsForId(attempt.id);
-      const list = await fetchExamAttemptViolations(auth.currentUser.uid, attempt.id);
-      setAttemptViolationsMap((prev) => ({ ...prev, [attempt.id]: list }));
-      setLoadingViolationsForId(null);
-    }
   };
 
   const handleAssignChallenge = async () => {
@@ -828,7 +808,7 @@ function CompanyApplicantsContent() {
                 </div>
               )}
 
-              {/* Full Multi-Exam History & Proctoring Record */}
+              {/* Full Multi-Exam History */}
               {(() => {
                 const candAttempts = getCandidateExamAttempts(selectedApplicant);
                 if (candAttempts.length === 0) return null;
@@ -836,11 +816,11 @@ function CompanyApplicantsContent() {
                   <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <div className="font-bold text-slate-900 dark:text-white text-xs flex items-center gap-2">
-                        <Camera className="w-4 h-4 text-indigo-500" />
+                        <FileQuestion className="w-4 h-4 text-indigo-500" />
                         <span>
                           {isRTL
-                            ? `سجل كافة الاختبارات والمراقبة لهذا المرشح (${candAttempts.length})`
-                            : `All Exam Attempts & Proctoring Records (${candAttempts.length})`}
+                            ? `سجل كافة الاختبارات لهذا المرشح (${candAttempts.length})`
+                            : `All Exam Attempts (${candAttempts.length})`}
                         </span>
                       </div>
                     </div>
@@ -848,13 +828,10 @@ function CompanyApplicantsContent() {
                       {candAttempts.map((att) => {
                         const isTerm = att.status === "TERMINATED";
                         const isComp = att.status === "COMPLETED";
-                        const isExpanded = expandedProctoringAttemptId === att.id;
-                        const snaps = att.proctoringSnapshots || [];
-                        const viols = attemptViolationsMap[att.id] || [];
                         return (
                           <div
                             key={att.id}
-                            className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2"
+                            className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
@@ -888,58 +865,8 @@ function CompanyApplicantsContent() {
                                     {att.status}
                                   </span>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleAttemptProctoring(att)}
-                                  className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold cursor-pointer"
-                                >
-                                  {isExpanded
-                                    ? isRTL ? "إخفاء المراقبة" : "Hide Proctoring"
-                                    : isRTL ? `المراقبة والكاميرا (${snaps.length})` : `Proctoring (${snaps.length})`}
-                                </button>
                               </div>
                             </div>
-
-                            {isExpanded && (
-                              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
-                                <div className="flex flex-wrap gap-2 text-[10px] text-slate-600 dark:text-slate-300">
-                                  <span>
-                                    {isRTL ? `المخالفات المسجلة: ${att.violationCount}/3` : `Violations: ${att.violationCount}/3`}
-                                  </span>
-                                  {att.proctoringReport && (
-                                    <span>
-                                      • {att.proctoringReport.cameraVerified ? "Camera OK" : "No Camera"} /{" "}
-                                      {att.proctoringReport.micVerified ? "Mic OK" : "No Mic"}
-                                    </span>
-                                  )}
-                                </div>
-                                {snaps.length > 0 && (
-                                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-                                    {snaps.map((s, idx) => (
-                                      <div key={idx} className="rounded-lg overflow-hidden border border-slate-300 dark:border-slate-700 bg-black">
-                                        <img src={s.imageDataUrl} alt={s.label} className="w-full aspect-video object-cover" />
-                                        <div className="px-1 py-0.5 text-[9px] text-slate-200 truncate">{s.label}</div>
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-                                {loadingViolationsForId === att.id ? (
-                                  <div className="text-[11px] text-slate-400">{t("loading")}</div>
-                                ) : viols.length > 0 ? (
-                                  <div className="space-y-1">
-                                    {viols.map((v) => (
-                                      <div key={v.id} className="text-[10px] px-2 py-1 rounded bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300">
-                                        <strong>{v.violationType}:</strong> {v.details}
-                                      </div>
-                                    ))}
-                                  </div>
-                                ) : (
-                                  <div className="text-[10px] text-slate-400">
-                                    {isRTL ? "لا توجد مخالفات أمنية مسجلة." : "No security violations logged."}
-                                  </div>
-                                )}
-                              </div>
-                            )}
                           </div>
                         );
                       })}

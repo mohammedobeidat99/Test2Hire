@@ -44,7 +44,7 @@ async function callGeminiJson(prompt: string): Promise<any | null> {
 
   for (const model of models) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const timeoutId = setTimeout(() => controller.abort(), 18000);
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const res = await fetch(url, {
@@ -328,125 +328,592 @@ Output strictly valid JSON with no markdown wrapping outside:
           })
           .filter((q: any) => q.options.length >= 2);
 
-        if (sanitizedQuestions.length > 0) {
+        const seenTexts = new Set<string>();
+        const uniqueSanitized = sanitizedQuestions.filter((q: any) => {
+          const norm = q.question.toLowerCase().replace(/\s+/g, " ").trim();
+          if (seenTexts.has(norm)) return false;
+          seenTexts.add(norm);
+          return true;
+        });
+
+        if (uniqueSanitized.length > 0) {
           return NextResponse.json({
             success: true,
             title: String(geminiResult.title || jobTitle),
             difficulty: String(geminiResult.difficulty || difficulty),
             questionType,
-            questions: sanitizedQuestions,
+            questions: uniqueSanitized,
           });
         }
       }
 
-      // Dynamic Fallback generator if AI API key is not present or busy
+      // Dynamic Fallback generator with diverse, non-repeating question pools
+      type FallbackItem = {
+        question: string;
+        options: string[];
+        correctAnswerIndex: number;
+        explanation: string;
+      };
+
+      const singleChoicePool: FallbackItem[] =
+        language === "ar"
+          ? [
+              {
+                question: `ما هي أفضل الممارسات المعتمدة في هندسة ${jobTitle} لضمان أمان البيانات والتحكم في الوصول؟`,
+                options: [
+                  "التحقق من الصلاحيات (Authorization) وتشفير البيانات على مستوى السيرفر وقواعد الأمان",
+                  "الاعتماد فقط على إخفاء الأزرار في واجهة المستخدم الأمامية",
+                  "تضمين مفاتيح المشرف السرية (API Keys) مباشرة داخل كود المتصفح",
+                  "السماح بتمرير الحقول الحساسة بدون أي Validation",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "التحقق من الصلاحيات على السيرفر يحمي البيانات بغض النظر عن حالة العميل.",
+              },
+              {
+                question: `عند تصميم واجهة برمجية (API) لمشروع ${jobTitle}، كيف تتعامل مع الطلبات المتكررة (Idempotency) في عمليات الدفع أو الإنشاء؟`,
+                options: [
+                  "استخدام مفتاح فريد للطلب (Idempotency Key) لمنع تنفيذ العملية أكثر من مرة",
+                  "السماح بإنشاء سجل جديد في كل مرة يضغط فيها المستخدم على الزر",
+                  "تأخير الاستجابة لمدة 30 ثانية عشوائياً",
+                  "حذف السجلات القديمة تلقائياً قبل كل طلب",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "مفتاح الـ Idempotency يمنع تكرار المعاملات عند انقطاع الشبكة وإعادة الإرسال.",
+              },
+              {
+                question: `ما هو الهدف الرئيسي من استخدام الفهارس (Database Indexes) في قواعد بيانات ${jobTitle}؟`,
+                options: [
+                  "تسريع استعلامات البحث والفرز وتقليل الفحص الكامل للجداول (Full Scans)",
+                  "إلغاء الحاجة لعمل نسخ احتياطية لقاعدة البيانات",
+                  "تشفير كلمات المرور تلقائياً داخل الجدول",
+                  "تقليل حجم الصور المخزنة في التطبيق",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "الفهارس تحسن أداء القراءة بشكل كبير مع مراعاة تكلفتها البسيطة عند الكتابة.",
+              },
+              {
+                question: `في فرق تطوير ${jobTitle}، أي استراتيجية تضمن اكتشاف الأعطال مبكراً قبل النشر للإنتاج؟`,
+                options: [
+                  "تشغيل اختبارات آلية (Unit & Integration Tests) وفحص الكود ضمن خط CI/CD",
+                  "رفع التعديلات مباشرة إلى بيئة الإنتاج بدون مراجعة كود",
+                  "الاعتماد فقط على بلاغات المستخدمين بعد الإطلاق",
+                  "تعطيل رسائل الأخطاء والتحذيرات في بيئة التطوير",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "الاختبارات الآلية وخطوط CI/CD تمنع وصول الأعطال والـ Regressions للإنتاج.",
+              },
+              {
+                question: `كيف تعالج بطء الاستجابة في استعلام يعرض آلاف السجلات في تطبيق ${jobTitle}؟`,
+                options: [
+                  "تطبيق الترقيم التدريجي (Cursor/Offset Pagination) مع جلب الحقول المطلوبة فقط",
+                  "تحميل جميع السجلات دفعة واحدة في الذاكرة ثم فلترتها في الواجهة",
+                  "تكرار الاستعلام كل ثانية لتحديث القائمة بالكامل",
+                  "إزالة قيود حجم الاستجابة من السيرفر",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "الترقيم التدريجي يقلل استهلاك الشبكة والذاكرة ويحسن زمن الاستجابة.",
+              },
+              {
+                question: `ما هو الإجراء الصحيح عند التعامل مع أخطاء غير متوقعة في الخدمات الخلفية لـ ${jobTitle}؟`,
+                options: [
+                  "تسجيل التفاصيل التقنية في السجلات (Structured Logging) وإرجاع رسالة آمنة للمستخدم",
+                  "إرسال كامل الـ Stack Trace وبيانات قاعدة البيانات مباشرة للمستخدم",
+                  "تجاهل الاستثناء داخل كتلة catch فارغة دون تسجيل",
+                  "إعادة تشغيل السيرفر يدوياً مع كل خطأ",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "تسجيل الأخطاء المنظم يسهل التشخيص دون كشف تفاصيل داخلية حساسة.",
+              },
+              {
+                question: `أي أسلوب تخزين مؤقت (Caching) يناسب البيانات التي تتكرر قراءتها ونادراً ما تتغير في ${jobTitle}؟`,
+                options: [
+                  "استخدام Cache مع مدة صلاحية محددة (TTL) وآلية إبطال عند التحديث (Cache Invalidation)",
+                  "تخزين البيانات للأبد بدون أي آلية تحديث أو انتهاء صلاحية",
+                  "تجاوز التخزين المؤقت وإعادة الحساب الكامل في كل طلب",
+                  "حفظ البيانات الحساسة لجميع المستخدمين في ملف عام مشترك",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "الجمع بين TTL والإبطال الذكي يحقق توازناً بين السرعة ودقة البيانات.",
+              },
+              {
+                question: `ما هي الميزة الأساسية لمبدأ المسؤولية الواحدة (Single Responsibility Principle) في هندسة ${jobTitle}؟`,
+                options: [
+                  "تقليل الترابط المعقد وتسهيل صيانة واختبار كل وحدة برمجية بشكل مستقل",
+                  "كتابة جميع وظائف المشروع في ملف واحد كبير لتقليل عدد الملفات",
+                  "منع إعادة استخدام الدوال بين الوحدات المختلفة",
+                  "زيادة عدد المتغيرات العامة (Global Variables) في التطبيق",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "تخصيص مسؤولية واضحة لكل وحدة يقلل الأعطال الجانبية عند التعديل.",
+              },
+            ]
+          : [
+              {
+                question: `Which practice best guarantees data security and access control in ${jobTitle}?`,
+                options: [
+                  "Enforcing server-side authorization rules, token verification, and input validation",
+                  "Relying solely on hiding buttons in the client-side user interface",
+                  "Hardcoding administrator secret credentials directly in frontend bundles",
+                  "Trusting client-provided user roles without backend verification",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Server-side rules prevent unauthorized access regardless of client tampering.",
+              },
+              {
+                question: `When designing write endpoints for ${jobTitle}, how do you prevent duplicate operations on network retries?`,
+                options: [
+                  "Using idempotency keys and transactional guards on the server",
+                  "Allowing every retried HTTP request to insert a new record",
+                  "Adding arbitrary client-side sleep delays before requests",
+                  "Disabling HTTP retry logic on mobile networks",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Idempotency keys guarantee safe retries without duplicating side effects.",
+              },
+              {
+                question: `What is the primary benefit of properly designed database indexes in ${jobTitle} workloads?`,
+                options: [
+                  "Accelerating query lookups and sorting while avoiding full collection scans",
+                  "Eliminating the need for database backups and replication",
+                  "Automatically encrypting sensitive PII columns",
+                  "Compressing uploaded media assets in object storage",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Indexes optimize read latency by letting the engine locate matching rows directly.",
+              },
+              {
+                question: `Which engineering workflow best prevents production regressions in ${jobTitle} releases?`,
+                options: [
+                  "Automated unit/integration tests, static analysis, and code review in CI/CD",
+                  "Deploying directly from developer laptops without automated checks",
+                  "Relying exclusively on manual testing after customer reports",
+                  "Suppressing compiler and linter warnings in build scripts",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Automated CI pipelines catch breaking changes before they reach production.",
+              },
+              {
+                question: `How should a ${jobTitle} application handle endpoints returning tens of thousands of records?`,
+                options: [
+                  "Use cursor-based pagination and project only the fields needed by the view",
+                  "Fetch all records into client memory at once and filter locally",
+                  "Poll the full dataset every second to keep the UI fresh",
+                  "Increase server memory limits indefinitely without pagination",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Pagination keeps response payloads small, fast, and memory-efficient.",
+              },
+              {
+                question: `What is the recommended error-handling strategy for backend services in ${jobTitle}?`,
+                options: [
+                  "Log structured diagnostics internally and return sanitized, actionable errors to clients",
+                  "Expose raw stack traces and internal database schemas in API responses",
+                  "Swallow exceptions in empty catch blocks to avoid logs",
+                  "Return HTTP 200 OK for all server failures",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Sanitized client responses protect internals while structured logs aid debugging.",
+              },
+              {
+                question: `Which caching strategy works best for read-heavy, infrequently changing data in ${jobTitle}?`,
+                options: [
+                  "Bounded TTL caching paired with explicit invalidation on writes",
+                  "Infinite caching with no invalidation or expiration policy",
+                  "Recomputing expensive aggregations on every single request",
+                  "Sharing unauthenticated global caches across tenant secrets",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Combining TTL with write invalidation balances performance and freshness.",
+              },
+              {
+                question: `Why is the Single Responsibility Principle valuable when scaling a ${jobTitle} codebase?`,
+                options: [
+                  "It reduces coupling and makes modules easier to test, reason about, and evolve",
+                  "It merges UI, networking, and persistence into a single monolithic file",
+                  "It prevents sharing reusable utilities across features",
+                  "It eliminates the need for version control",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Focused modules isolate changes and minimize unintended side effects.",
+              },
+            ];
+
+      const trueFalsePool: FallbackItem[] =
+        language === "ar"
+          ? [
+              {
+                question: `في بيئات الإنتاج لـ ${jobTitle}، يُعتبر فصل منطق الأعمال عن واجهة المستخدم ضرورياً لتسهيل الاختبار والصيانة.`,
+                options: ["صح", "خطأ"],
+                correctAnswerIndex: 0,
+                explanation: "فصل الطبقات يتيح كتابة اختبارات أحادية مستقلة وصيانة أسهل.",
+              },
+              {
+                question: `يكفي التحقق من صحة المدخلات (Validation) في الواجهة الأمامية فقط دون الحاجة للتحقق منها في السيرفر في مشاريع ${jobTitle}.`,
+                options: ["صح", "خطأ"],
+                correctAnswerIndex: 1,
+                explanation: "يمكن تجاوز تحقق الواجهة الأمامية بسهولة، لذا يجب التحقق دائماً على السيرفر.",
+              },
+              {
+                question: `إلغاء الاشتراكات (Subscriptions) وإغلاق الموارد عند إغلاق الشاشة يمنع تسريب الذاكرة في تطبيقات ${jobTitle}.`,
+                options: ["صح", "خطأ"],
+                correctAnswerIndex: 0,
+                explanation: "ترك المستمعات مفتوحة بعد التخلص من المكون يسبب تسريب ذاكرة وأعطالاً.",
+              },
+              {
+                question: `تخزين مفاتيح الـ API السرية مباشرة داخل كود العميل (Frontend) يُعد ممارسة آمنة في ${jobTitle}.`,
+                options: ["صح", "خطأ"],
+                correctAnswerIndex: 1,
+                explanation: "المفاتيح السرية يجب أن تبقى في بيئة السيرفر فقط ولا تُضمّن في كود العميل.",
+              },
+              {
+                question: `استخدام المعاملات الذرية (Atomic Transactions) يحمي من تضارب البيانات عند التعديل المتزامن في ${jobTitle}.`,
+                options: ["صح", "خطأ"],
+                correctAnswerIndex: 0,
+                explanation: "المعاملات تضمن تنفيذ التحديثات المترابطة كوحدة واحدة متسقة.",
+              },
+              {
+                question: `إضافة فهارس على كل عمود في قاعدة البيانات بدون دراسة يُحسّن دائماً أداء الكتابة في ${jobTitle}.`,
+                options: ["صح", "خطأ"],
+                correctAnswerIndex: 1,
+                explanation: "الإفراط في الفهارس يبطئ عمليات الإدخال والتحديث ويزيد استهلاك التخزين.",
+              },
+            ]
+          : [
+              {
+                question: `In production ${jobTitle} systems, separating business logic from presentation improves testability and maintainability.`,
+                options: ["True", "False"],
+                correctAnswerIndex: 0,
+                explanation: "Separation of concerns enables deterministic unit testing and cleaner maintenance.",
+              },
+              {
+                question: `Client-side input validation alone is sufficient to secure ${jobTitle} APIs against malicious payloads.`,
+                options: ["True", "False"],
+                correctAnswerIndex: 1,
+                explanation: "Client validation can be bypassed; server-side validation is always mandatory.",
+              },
+              {
+                question: `Disposing stream subscriptions and timers on component unmount prevents memory leaks in ${jobTitle} apps.`,
+                options: ["True", "False"],
+                correctAnswerIndex: 0,
+                explanation: "Uncancelled subscriptions retain references and trigger updates on unmounted views.",
+              },
+              {
+                question: `Embedding private admin API secrets directly in client bundles is safe as long as the code is minified.`,
+                options: ["True", "False"],
+                correctAnswerIndex: 1,
+                explanation: "Minification is not encryption; secrets must remain strictly server-side.",
+              },
+              {
+                question: `Atomic transactions help prevent race conditions when concurrent requests update shared state in ${jobTitle}.`,
+                options: ["True", "False"],
+                correctAnswerIndex: 0,
+                explanation: "Transactions enforce consistency across concurrent read-modify-write cycles.",
+              },
+              {
+                question: `Indexing every single column in a write-heavy ${jobTitle} table always improves overall write throughput.`,
+                options: ["True", "False"],
+                correctAnswerIndex: 1,
+                explanation: "Every index adds write overhead and storage cost on inserts and updates.",
+              },
+            ];
+
+      const codingPool: FallbackItem[] =
+        language === "ar"
+          ? [
+              {
+                question: `ما هو التعقيد الزمني (Time Complexity) الأمثل واستراتيجية الذاكرة عند معالجة تدفق بيانات ضخم في ${jobTitle}؟`,
+                options: [
+                  "استخدام O(N) عبر المعالجة التدفقية (Streaming) وإغلاق الموارد فور الانتهاء",
+                  "استخدام O(N^2) مع تحميل كامل البيانات في الذاكرة دفعة واحدة",
+                  "تنفيذ استعلام شبكة متزامن داخل حلقة متداخلة دون تجميع",
+                  "تعطيل إدارة الذاكرة التلقائية أثناء التنفيذ",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "المعالجة التدفقية O(N) تحافظ على استهلاك منخفض وثابت للذاكرة.",
+              },
+              {
+                question: `عند وجود استدعاءات غير متزامنة مستقلة (3 API calls) في ${jobTitle}، أي نمط يقلل زمن الانتظار الكلي؟`,
+                options: [
+                  "تنفيذها بالتوازي باستخدام Promise.all / Future.wait مع معالجة الأخطاء",
+                  "تنفيذها بالتسلسل واحدة تلو الأخرى داخل حلقة await",
+                  "حجب الخيط الرئيسي (Main Thread) حتى اكتمال كل طلب",
+                  "إعادة إرسال نفس الطلبات داخل مؤقت كل 100ms",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "التوازي يختصر الزمن الكلي إلى زمن أبطأ طلب بدل مجموع أزمنة الطلبات.",
+              },
+              {
+                question: `كيف تمنع مشكلة N+1 Query عند جلب قائمة عناصر مع بياناتها المرتبطة في ${jobTitle}؟`,
+                options: [
+                  "جلب البيانات المرتبطة دفعة واحدة (Batching / JOIN / DataLoader) بدل استعلام لكل عنصر",
+                  "تنفيذ استعلام منفصل داخل حلقة for لكل سجل في القائمة",
+                  "إزالة العلاقات بين الجداول وتكرار كل البيانات عشوائياً",
+                  "تقليل مهلة الاتصال بقاعدة البيانات إلى 10ms",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "تجميع الاستعلامات يقلل رحلات الشبكة ويمنع اختناق قاعدة البيانات.",
+              },
+              {
+                question: `أي بنية بيانات (Data Structure) تعطي متوسط زمن بحث O(1) للتحقق من وجود معرف فريد في ${jobTitle}؟`,
+                options: [
+                  "HashSet / HashMap (جدول تجزئة)",
+                  "مصفوفة غير مرتبة مع بحث خطي (Linear Search)",
+                  "قائمة مرتبطة مفردة (Singly Linked List)",
+                  "مكدس (Stack) بدون فهرسة",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "جداول التجزئة توفر بحثاً وإدخالاً بمتوسط O(1).",
+              },
+              {
+                question: `ما هي أفضل طريقة لمنع تنفيذ بحث فوري مع كل حرف يكتبه المستخدم في حقل البحث بـ ${jobTitle}؟`,
+                options: [
+                  "استخدام Debounce (تأخير مؤقت مثل 300ms) وإلغاء الطلبات السابقة الملغاة",
+                  "إرسال طلب API كامل عند كل ضغطة مفتاح بدون أي تحكم",
+                  "منع المستخدم من الكتابة حتى تنتهي كل استجابة شبكة",
+                  "تخزين قاعدة البيانات كاملة داخل المتصفح",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "الـ Debounce يقلل الضغط على الخادم ويمنع تضارب نتائج البحث المتأخرة.",
+              },
+            ]
+          : [
+              {
+                question: `What is the optimal time complexity and memory strategy for processing large data streams in ${jobTitle}?`,
+                options: [
+                  "O(N) streaming pipelines with deterministic cleanup of subscriptions and buffers",
+                  "O(N^2) nested loops buffering entire datasets in memory synchronously",
+                  "Un-batched synchronous network calls inside nested loops",
+                  "Disabling garbage collection during stream processing",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Streaming pipelines achieve linear time with bounded memory usage.",
+              },
+              {
+                question: `When executing 3 independent asynchronous I/O calls in ${jobTitle}, how do you minimize total latency?`,
+                options: [
+                  "Run them concurrently with Promise.all / Future.wait and proper error handling",
+                  "Await each call sequentially one after another",
+                  "Block the main UI thread until all sockets close",
+                  "Poll all three endpoints inside a 100ms interval",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Concurrent execution reduces latency from the sum of calls to the slowest call.",
+              },
+              {
+                question: `How do you eliminate an N+1 query bottleneck when loading parent records and their relations in ${jobTitle}?`,
+                options: [
+                  "Batch related lookups (JOIN, IN queries, or DataLoader) instead of querying per row",
+                  "Execute a separate database query inside a loop for every parent item",
+                  "Disable database connection pooling",
+                  "Move all SQL joins to client-side JavaScript loops",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Batching collapses N+1 round trips into a small constant number of queries.",
+              },
+              {
+                question: `Which data structure provides O(1) average lookup time for membership checks by unique ID in ${jobTitle}?`,
+                options: [
+                  "HashSet / HashMap",
+                  "Unsorted Array with linear scan",
+                  "Singly Linked List",
+                  "LIFO Stack",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Hash-based collections provide constant average-case lookup and insertion.",
+              },
+              {
+                question: `What is the cleanest way to avoid firing redundant API requests on every keystroke in a ${jobTitle} search bar?`,
+                options: [
+                  "Apply debouncing (e.g., 300ms) and cancel or ignore stale in-flight responses",
+                  "Send an unthrottled API request on every keydown event",
+                  "Lock the text input until every network response returns",
+                  "Download the entire database into localStorage on page load",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Debouncing prevents request storms and avoids out-of-order UI race conditions.",
+              },
+            ];
+
+      const shortAnswerPool: FallbackItem[] =
+        language === "ar"
+          ? [
+              {
+                question: `ما هو المبدأ المعماري الأنسب لتحقيق قابلية التوسع والاعتمادية في خدمات ${jobTitle}؟`,
+                options: [
+                  "فصل المسؤوليات (Decoupling) واستخدام خدمات عديمة الحالة (Stateless) مع إعادة محاولة محدودة",
+                  "ربط كافة الخدمات بعملية متزامنة واحدة دون عزل للأعطال",
+                  "تخزين الجلسات في ذاكرة خادم واحد فقط دون دعم التوسع الأفقي",
+                  "تجاهل معالجة الأخطاء لتقليل زمن الاستجابة",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "التصميم عديم الحالة وعزل الأعطال يتيحان التوسع الأفقي الموثوق.",
+              },
+              {
+                question: `ما الفرق الجوهري بين المصادقة (Authentication) والتفويض (Authorization) في أنظمة ${jobTitle}؟`,
+                options: [
+                  "المصادقة تتحقق من هوية المستخدم، بينما التفويض يحدد الصلاحيات المسموح له بتنفيذها",
+                  "المصادقة تخص قواعد البيانات والتفويض يخص تصميم الواجهة فقط",
+                  "كلاهما يعني تشفير الاتصال عبر HTTPS فقط",
+                  "التفويض يُنفذ قبل معرفة هوية المستخدم",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Authentication = من أنت؟، Authorization = ماذا يُسمح لك أن تفعل؟",
+              },
+              {
+                question: `متى يُفضل استخدام المعالجة غير المتزامنة عبر قوائم الانتظار (Message Queues) في ${jobTitle}؟`,
+                options: [
+                  "للمهام الثقيلة أو الخلفية مثل إرسال البريد ومعالجة الملفات دون تعطيل استجابة المستخدم",
+                  "لعرض النص البسيط داخل أزرار الواجهة الأمامية",
+                  "لتسجيل الدخول الفوري الذي يتطلب نتيجة متزامنة لحظياً",
+                  "لإلغاء الحاجة لقواعد البيانات بالكامل",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "قوائم الانتظار تفصل المهام البطيئة عن المسار الحرج وتزيد الموثوقية.",
+              },
+              {
+                question: `ما هو دور المراقبة والتتبع (Observability: Logs, Metrics, Traces) في أنظمة ${jobTitle}؟`,
+                options: [
+                  "اكتشاف الاختناقات وتتبع جذور الأعطال عبر الخدمات الموزعة بسرعة ودقة",
+                  "استبدال اختبارات الوحدة بالكامل في بيئة التطوير",
+                  "زيادة حجم حزمة التطبيق النهائية",
+                  "منع المستخدمين من تسجيل الدخول من أجهزة متعددة",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "الجمع بين السجلات والمقاييس والتتبع يمنح رؤية كاملة لصحة النظام.",
+              },
+              {
+                question: `كيف تضمن التوافق الخلفي (Backward Compatibility) عند تحديث API مستخدم من تطبيقات موبايل في ${jobTitle}؟`,
+                options: [
+                  "إضافة الحقول الجديدة كاختيارية واستخدام إصدارات للـ API (Versioning) دون كسر الحقول القائمة",
+                  "تغيير أسماء جميع الحقول وإجبار كل المستخدمين على التحديث فوراً دون إشعار",
+                  "حذف نقاط النهاية القديمة فور نشر النسخة الجديدة",
+                  "إرجاع نصوص غير مهيكلة بدل JSON",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "الإضافات غير الكاسرة وإصدارات الـ API تضمن استمرار عمل النسخ الأقدم بسلاسة.",
+              },
+            ]
+          : [
+              {
+                question: `Which architectural principle best improves scalability and reliability in ${jobTitle} services?`,
+                options: [
+                  "Decoupling services, stateless horizontal scaling, and bounded retries with timeouts",
+                  "Tightly coupling synchronous service calls without isolation or timeouts",
+                  "Storing all session state exclusively in single-node in-memory globals",
+                  "Suppressing error propagation paths to minimize response checks",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Stateless decoupling enables fault isolation and horizontal scalability.",
+              },
+              {
+                question: `What is the core distinction between Authentication and Authorization in ${jobTitle} systems?`,
+                options: [
+                  "Authentication verifies who the caller is; authorization determines what actions they may perform",
+                  "Authentication only applies to databases while authorization applies to CSS",
+                  "Both terms refer exclusively to TLS certificate validation",
+                  "Authorization runs before identifying the caller",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "AuthN establishes identity; AuthZ enforces permissions and access boundaries.",
+              },
+              {
+                question: `When should asynchronous job queues be introduced in a ${jobTitle} backend architecture?`,
+                options: [
+                  "For slow or retryable background work (emails, media processing, reports) off the request path",
+                  "For rendering static button labels on the client",
+                  "For synchronous login token verification that the user needs immediately",
+                  "To replace primary transactional databases entirely",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Queues decouple heavy background tasks from user-facing latency.",
+              },
+              {
+                question: `What is the primary goal of Observability (logs, metrics, and traces) in ${jobTitle} production environments?`,
+                options: [
+                  "Diagnosing latency bottlenecks and root-causing distributed failures quickly",
+                  "Replacing automated unit tests during development",
+                  "Increasing frontend bundle sizes",
+                  "Blocking concurrent user sessions",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Correlated logs, metrics, and traces make production behavior diagnosable.",
+              },
+              {
+                question: `How do you preserve backward compatibility when evolving an API consumed by mobile clients in ${jobTitle}?`,
+                options: [
+                  "Make additive, optional schema changes and version breaking endpoints safely",
+                  "Rename existing JSON keys in place without versioning",
+                  "Delete legacy endpoints immediately on every deploy",
+                  "Return unstructured plain text instead of typed contracts",
+                ],
+                correctAnswerIndex: 0,
+                explanation: "Additive changes and API versioning keep older mobile app builds working.",
+              },
+            ];
+
       const fallbackQuestions = [];
       const mixedCycle = ["SINGLE_CHOICE", "TRUE_FALSE", "CODING", "SHORT_ANSWER"];
-      for (let i = 0; i < questionCount; i++) {
-        const qNum = i + 1;
-        const effectiveType = questionType === "MIXED" ? mixedCycle[i % mixedCycle.length] : questionType;
+      const poolCounters: Record<string, number> = {
+        SINGLE_CHOICE: 0,
+        MULTIPLE_CHOICE: 0,
+        TRUE_FALSE: 0,
+        CODING: 0,
+        SHORT_ANSWER: 0,
+      };
+      const usedFallbackTexts = new Set<string>();
 
-        if (effectiveType === "TRUE_FALSE") {
-          const isTrue = i % 2 === 0;
-          fallbackQuestions.push({
-            question:
-              language === "ar"
-                ? `السؤال ${qNum}: في بيئات الإنتاج لـ ${jobTitle}، هل يُعتبر تطبيق مبدأ الفصل بين الطبقات (Separation of Concerns) ضرورياً لتسهيل اختبار الكود وصيانته؟`
-                : `Question ${qNum}: In production ${jobTitle} systems, separation of concerns is critical for testability and maintainability.`,
-            type: "TRUE_FALSE",
-            options: language === "ar" ? ["صح", "خطأ"] : ["True", "False"],
-            correctAnswerIndex: isTrue ? 0 : 1,
-            explanation:
-              language === "ar"
-                ? "فصل المنطق عن واجهة المستخدم يتيح كتابة اختبارات أحادية دقيقة ومستقلة."
-                : "Separating business logic enables deterministic unit testing.",
-            points: 10,
-          });
-        } else if (effectiveType === "CODING") {
-          fallbackQuestions.push({
-            question:
-              language === "ar"
-                ? `السؤال ${qNum}: ما هو التعقيد الزمني (Time Complexity) الأمثل واستراتيجية معالجة الذاكرة عند معالجة تدفق بيانات ضخم في ${jobTitle}؟`
-                : `Question ${qNum}: What is the optimal time complexity and memory strategy when handling large stream processing in ${jobTitle}?`,
-            type: "CODING",
-            options:
-              language === "ar"
-                ? [
-                    "استخدام O(N) مع معالجة الـ Streams وإلغاء الاشتراكات عند الانتهاء لتفادي تسريب الذاكرة (Memory Leaks)",
-                    "استخدام O(N^2) مع تحميل كامل البيانات دفعة واحدة في ذاكرة الـ RAM",
-                    "تكرار طلبات الشبكة المتزامنة داخل حلقة تكرارية دون Caching",
-                    "تعطيل الـ Garbage Collector تماماً أثناء المعالجة",
-                  ]
-                : [
-                    "O(N) utilizing streaming pipelines and deterministically closing subscriptions to prevent leaks",
-                    "O(N^2) buffering entire datasets in heap memory synchronously",
-                    "Executing un-indexed sequential network calls inside nested loops",
-                    "Disabling runtime memory cleanups and disposal lifecycles",
-                  ],
-            correctAnswerIndex: 0,
-            explanation:
-              language === "ar"
-                ? "المعالجة التدفقية O(N) هي المعيار الأمثل لكفاءة استهلاك الذاكرة."
-                : "Stream pipelines ensure predictable low memory footprint.",
-            points: 10,
-          });
-        } else if (effectiveType === "SHORT_ANSWER") {
-          fallbackQuestions.push({
-            question:
-              language === "ar"
-                ? `السؤال ${qNum}: ما هو المبدأ المعماري الأنسب لتحقيق قابلية التوسع والاعتمادية في خدمات ${jobTitle}؟`
-                : `Question ${qNum}: Which architectural principle best improves scalability and reliability in ${jobTitle} services?`,
-            type: "SHORT_ANSWER",
-            options:
-              language === "ar"
-                ? [
-                    "فصل المسؤوليات (Decoupling) واستخدام المعالجة غير المتزامنة مع آليات إعادة المحاولة المحدودة (Bounded Retries)",
-                    "ربط كافة الخدمات بقاعدة بيانات وعمليات متزامنة واحدة دون عزل للأعطال",
-                    "تخزين حالة الجلسات في ذاكرة خادم واحد فقط دون دعم التوسع الأفقي",
-                    "تجاهل معالجة الأخطاء لتقليل زمن الاستجابة الظاهري",
-                  ]
-                : [
-                    "Decoupling services, stateless scaling, and asynchronous processing with bounded retries",
-                    "Tightly coupling synchronous service calls without circuit breakers or isolation",
-                    "Persisting all session state exclusively in single-node in-memory globals",
-                    "Suppressing error propagation paths to minimize response payload checks",
-                  ],
-            correctAnswerIndex: 0,
-            explanation:
-              language === "ar"
-                ? "فصل الاعتماديات والعزل يمنعان انتشار الأعطال ويتيحان التوسع الأفقي."
-                : "Stateless decoupling enables fault isolation and horizontal scalability.",
-            points: 10,
-          });
-        } else {
-          fallbackQuestions.push({
-            question:
-              language === "ar"
-                ? `السؤال ${qNum}: ما هي أفضل الممارسات المعتمدة في هندسة ${jobTitle} لضمان أمان البيانات والتحكم في الوصول؟`
-                : `Question ${qNum}: Which practice best guarantees data security and access control in ${jobTitle}?`,
-            type: effectiveType === "MULTIPLE_CHOICE" ? "MULTIPLE_CHOICE" : "SINGLE_CHOICE",
-            options:
-              language === "ar"
-                ? [
-                    "التحقق من صحة الصلاحيات (Authorization) وتشفير البيانات على مستوى السيرفر وقواعد الأمان",
-                    "الاعتماد فقط على إخفاء الأزرار في واجهة المستخدم الأمامية",
-                    "تضمين مفاتيح المشرف السرية (API Keys) مباشرة داخل كود المتصفح أو التطبيق",
-                    "السماح بتمرير الحقول الحساسة بدون أي Validation",
-                  ]
-                : [
-                    "Enforcing server-side and security-rule authorization tokens and claim validations",
-                    "Relying solely on hiding buttons in the client-side user interface",
-                    "Hardcoding administrator secret credentials directly in frontend bundles",
-                    "Trusting client-provided user roles without verification",
-                  ],
-            correctAnswerIndex: 0,
-            explanation:
-              language === "ar"
-                ? "التحقق من الصلاحيات على السيرفر يضمن حماية البيانات بغض النظر عن حالة العميل."
-                : "Server-side rules prevent unauthorized access regardless of client tampering.",
-            points: 10,
-          });
+      for (let i = 0; i < questionCount; i++) {
+        const effectiveType =
+          questionType === "MIXED" ? mixedCycle[i % mixedCycle.length] : questionType;
+
+        const pool =
+          effectiveType === "TRUE_FALSE"
+            ? trueFalsePool
+            : effectiveType === "CODING"
+            ? codingPool
+            : effectiveType === "SHORT_ANSWER"
+            ? shortAnswerPool
+            : singleChoicePool;
+
+        const poolIdx = poolCounters[effectiveType] ?? 0;
+        poolCounters[effectiveType] = poolIdx + 1;
+        const baseItem = pool[poolIdx % pool.length];
+
+        let questionText = baseItem.question;
+        const cycleRound = Math.floor(poolIdx / pool.length);
+        if (cycleRound > 0 || usedFallbackTexts.has(questionText.toLowerCase())) {
+          const scenarioFocus =
+            language === "ar"
+              ? ["الأداء العالي", "البيئات الموزعة", "تطبيقات المؤسسات", "الأمان المتقدم", "التوسع السحابي"][
+                  (i + cycleRound) % 5
+                ]
+              : ["high-traffic workloads", "distributed microservices", "enterprise compliance", "cloud scaling", "fault tolerance"][
+                  (i + cycleRound) % 5
+                ];
+          questionText =
+            language === "ar"
+              ? `[سيناريو ${scenarioFocus}] ${baseItem.question}`
+              : `[Scenario: ${scenarioFocus}] ${baseItem.question}`;
         }
+        usedFallbackTexts.add(questionText.toLowerCase());
+
+        fallbackQuestions.push({
+          question: questionText,
+          type:
+            effectiveType === "TRUE_FALSE"
+              ? "TRUE_FALSE"
+              : effectiveType === "CODING"
+              ? "CODING"
+              : effectiveType === "SHORT_ANSWER"
+              ? "SHORT_ANSWER"
+              : effectiveType === "MULTIPLE_CHOICE"
+              ? "MULTIPLE_CHOICE"
+              : "SINGLE_CHOICE",
+          options: [...baseItem.options],
+          correctAnswerIndex: baseItem.correctAnswerIndex,
+          explanation: baseItem.explanation,
+          points: 10,
+        });
       }
 
       return NextResponse.json({

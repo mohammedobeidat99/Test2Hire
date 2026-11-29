@@ -13,7 +13,6 @@ import {
   updateCompanyExam,
   deleteCompanyExam,
   listenCompanyExamAttempts,
-  fetchExamAttemptViolations,
   listenCompanyJobs,
   fetchCompanyChallenges,
   createCompanyChallenge,
@@ -23,7 +22,6 @@ import {
   gradeChallengeSubmission,
   CompanyExam,
   CompanyExamAttempt,
-  CompanyExamViolation,
   CompanyJob,
   CompanyChallenge,
   CompanyChallengeSubmission,
@@ -42,8 +40,6 @@ import {
   Sparkles,
   Pencil,
   ShieldAlert,
-  Camera,
-  Mic,
   FolderCode,
   ExternalLink,
   Users,
@@ -79,11 +75,6 @@ function CompanyExamsContent() {
 
   const [previewExam, setPreviewExam] = useState<CompanyExam | null>(null);
   const [recordsExam, setRecordsExam] = useState<CompanyExam | null>(null);
-  const [selectedAttemptViolations, setSelectedAttemptViolations] = useState<{
-    attempt: CompanyExamAttempt;
-    violations: CompanyExamViolation[];
-    loading: boolean;
-  } | null>(null);
 
   const [creating, setCreating] = useState(false);
   const [generatingAi, setGeneratingAi] = useState(false);
@@ -285,24 +276,40 @@ function CompanyExamsContent() {
 
     try {
       setGeneratingAi(true);
-      const idToken = await auth.currentUser?.getIdToken();
-      const response = await fetch("/api/ai", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
-        },
-        body: JSON.stringify({
-          action: "generateExamQuestions",
-          payload: {
-            jobTitle: title.trim(),
-            difficulty: aiDifficulty,
-            questionCount: aiQuestionCount,
-            questionType: aiQuestionType,
-            language: isRTL ? "ar" : "en",
+      if (!auth.currentUser) {
+        throw new Error(
+          isRTL
+            ? "انتهت جلسة الدخول. يرجى تسجيل الدخول مجدداً."
+            : "Your session expired. Please sign in again."
+        );
+      }
+
+      const callAiEndpoint = async (forceRefresh: boolean) => {
+        const idToken = await auth.currentUser?.getIdToken(forceRefresh);
+        return fetch("/api/ai", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
           },
-        }),
-      });
+          body: JSON.stringify({
+            action: "generateExamQuestions",
+            payload: {
+              jobTitle: title.trim(),
+              difficulty: aiDifficulty,
+              questionCount: aiQuestionCount,
+              questionType: aiQuestionType,
+              language: isRTL ? "ar" : "en",
+            },
+          }),
+        });
+      };
+
+      let response = await callAiEndpoint(true);
+      if (response.status === 401) {
+        await auth.currentUser.reload();
+        response = await callAiEndpoint(true);
+      }
       if (!response.ok) {
         const errBody = await response.json().catch(() => ({}));
         throw new Error(errBody?.error || t("error"));
@@ -422,13 +429,6 @@ function CompanyExamsContent() {
         setLoadingEditExam(false);
       }
     }
-  };
-
-  const handleOpenAttemptDetails = async (attempt: CompanyExamAttempt) => {
-    setSelectedAttemptViolations({ attempt, violations: [], loading: true });
-    const companyId = auth.currentUser?.uid || attempt.companyId;
-    const violations = await fetchExamAttemptViolations(companyId, attempt.id);
-    setSelectedAttemptViolations({ attempt, violations, loading: false });
   };
 
   const openCreateChallengeModal = (existing?: CompanyChallenge) => {
@@ -1517,26 +1517,23 @@ function CompanyExamsContent() {
         </div>
       )}
 
-      {/* Candidates & Proctoring Records Modal */}
+      {/* Candidates Exam Records Modal */}
       {recordsExam && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-3xl w-full p-6 sm:p-8 shadow-2xl border border-slate-200 dark:border-slate-800 my-8">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5">
               <div>
                 <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                  {isRTL ? `سجل المتقدمين والمراقبة: ${recordsExam.title}` : `Exam Records & Proctoring: ${recordsExam.title}`}
+                  {isRTL ? `سجل المتقدمين للاختبار: ${recordsExam.title}` : `Exam Candidate Records: ${recordsExam.title}`}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {isRTL
-                    ? "يعرض كافة المتقدمين (الناجحين، الراسبين، والمغلق اختبارهم بسبب المخالفات) مع صور الكاميرا وسجل المراقبة."
-                    : "All candidates including terminated proctoring attempts, scores, and captured webcam verification snapshots."}
+                    ? "يعرض كافة المتقدمين (الناجحين، الراسبين، والمغلق اختبارهم بسبب المخالفات) ونتائجهم."
+                    : "All candidate attempts including passed, failed, and violation-terminated results."}
                 </p>
               </div>
               <button
-                onClick={() => {
-                  setRecordsExam(null);
-                  setSelectedAttemptViolations(null);
-                }}
+                onClick={() => setRecordsExam(null)}
                 className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -1594,13 +1591,6 @@ function CompanyExamsContent() {
                                 {att.status}
                               </span>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => handleOpenAttemptDetails(att)}
-                              className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold cursor-pointer"
-                            >
-                              {isRTL ? "تفاصيل الكاميرا والمخالفات" : "Proctoring Details"}
-                            </button>
                           </div>
                         </div>
 
@@ -1609,22 +1599,6 @@ function CompanyExamsContent() {
                             <ShieldAlert className="w-3.5 h-3.5 text-amber-500" />
                             {isRTL ? `المخالفات: ${att.violationCount}/3` : `Violations: ${att.violationCount}/3`}
                           </span>
-                          {att.proctoringReport && (
-                            <>
-                              <span className="inline-flex items-center gap-1">
-                                <Camera className="w-3.5 h-3.5 text-indigo-500" />
-                                {att.proctoringReport.cameraVerified
-                                  ? isRTL ? "كاميرا مفعلة" : "Camera Verified"
-                                  : isRTL ? "كاميرا غير مؤكدة" : "No Camera"}
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                <Mic className="w-3.5 h-3.5 text-emerald-500" />
-                                {att.proctoringReport.micVerified
-                                  ? isRTL ? "مايك مفعل" : "Mic Verified"
-                                  : isRTL ? "مايك غير مؤكد" : "No Mic"}
-                              </span>
-                            </>
-                          )}
                           <span>
                             {formatTimestamp(att.completedAt || att.createdAt, isRTL ? "ar-SA" : "en-US")}
                           </span>
@@ -1635,85 +1609,6 @@ function CompanyExamsContent() {
                 </div>
               );
             })()}
-          </div>
-        </div>
-      )}
-
-      {/* Attempt Proctoring Details Modal (Snapshots + Violation Log) */}
-      {selectedAttemptViolations && (
-        <div className="fixed inset-0 z-[60] bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 my-8 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  {selectedAttemptViolations.attempt.candidateName} — {selectedAttemptViolations.attempt.examTitle}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {isRTL ? `المخالفات: ${selectedAttemptViolations.attempt.violationCount}/3` : `Violations: ${selectedAttemptViolations.attempt.violationCount}/3`}
-                </p>
-              </div>
-              <button
-                onClick={() => setSelectedAttemptViolations(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {(() => {
-              const snaps = selectedAttemptViolations.attempt.proctoringSnapshots || [];
-              if (snaps.length === 0) {
-                return (
-                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 text-center">
-                    {isRTL ? "لا توجد لقطات كاميرا محفوظة لهذه المحاولة." : "No webcam verification snapshots recorded for this attempt."}
-                  </div>
-                );
-              }
-              return (
-                <div className="space-y-2">
-                  <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                    {isRTL ? `لقطات الكاميرا الموثقة (${snaps.length})` : `Captured Webcam Snapshots (${snaps.length})`}
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-h-56 overflow-y-auto">
-                    {snaps.map((s, idx) => (
-                      <div key={idx} className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-black">
-                        <img src={s.imageDataUrl} alt={s.label} className="w-full aspect-video object-cover" />
-                        <div className="px-2 py-1 bg-slate-900 text-[10px] text-slate-200 truncate">
-                          {s.label}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
-
-            <div className="space-y-2">
-              <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                {isRTL ? "سجل المخالفات التفصيلي" : "Detailed Violation Log"}
-              </div>
-              {selectedAttemptViolations.loading ? (
-                <div className="py-4 flex justify-center">
-                  <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
-                </div>
-              ) : selectedAttemptViolations.violations.length === 0 ? (
-                <p className="text-xs text-slate-500">{isRTL ? "لا توجد مخالفات مسجلة." : "No violations recorded."}</p>
-              ) : (
-                <div className="space-y-2 max-h-48 overflow-y-auto">
-                  {selectedAttemptViolations.violations.map((v) => (
-                    <div key={v.id} className="p-2.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs flex items-center justify-between gap-2">
-                      <div>
-                        <span className="font-bold text-rose-700 dark:text-rose-300">{v.violationType}</span>
-                        <p className="text-slate-600 dark:text-slate-300">{v.details}</p>
-                      </div>
-                      <span className="text-[10px] text-slate-400 shrink-0">
-                        {formatTimestamp(v.timestamp, isRTL ? "ar-SA" : "en-US")}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
           </div>
         </div>
       )}

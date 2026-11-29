@@ -222,6 +222,9 @@ export default function CompanyJobsPage() {
         });
         setActionMessage({ type: "success", text: t("success") });
       } else {
+        if (auth.currentUser.emailVerified) {
+          await auth.currentUser.getIdToken(true);
+        }
         const initialStatus = canPublishJobs ? "PUBLISHED" : "DRAFT";
         await createCompanyJob({
           companyId: auth.currentUser.uid,
@@ -281,6 +284,9 @@ export default function CompanyJobsPage() {
       return;
     }
     try {
+      if (newStatus === "PUBLISHED" && auth.currentUser?.emailVerified) {
+        await auth.currentUser.getIdToken(true);
+      }
       await updateCompanyJob(jobId, { status: newStatus });
       setRawJobs((prev) =>
         prev.map((j) => (j.id === jobId ? { ...j, status: newStatus } : j))

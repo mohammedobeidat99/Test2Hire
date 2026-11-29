@@ -36,46 +36,53 @@ export async function verifyFirebaseCaller(req: NextRequest): Promise<VerifiedCa
     return null;
   }
 
-  const lookupController = new AbortController();
-  const lookupTimeout = setTimeout(() => lookupController.abort(), 8000);
   let uid = "";
   let role = "";
 
-  try {
-    const res = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(FIREBASE_API_KEY)}`,
-      {
+  const lookupUrl = `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(FIREBASE_API_KEY)}`;
+  let lookupOk = false;
+
+  for (let attempt = 0; attempt < 2 && !lookupOk; attempt++) {
+    const lookupController = new AbortController();
+    const lookupTimeout = setTimeout(() => lookupController.abort(), 12000);
+    try {
+      const res = await fetch(lookupUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ idToken }),
         signal: lookupController.signal,
+      });
+      if (!res.ok) {
+        if (res.status >= 500 && attempt === 0) continue;
+        return null;
       }
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    const user = data?.users?.[0];
-    if (!user?.localId || user?.disabled === true) {
-      return null;
-    }
+      const data = await res.json();
+      const user = data?.users?.[0];
+      if (!user?.localId || user?.disabled === true) {
+        return null;
+      }
 
-    uid = String(user.localId);
-    if (typeof user.customAttributes === "string" && user.customAttributes.trim()) {
-      try {
-        const claims = JSON.parse(user.customAttributes);
-        if (claims?.isAdmin === true) {
-          role = "ADMIN";
-        } else {
-          role = String(claims?.role || "").trim().toUpperCase();
+      uid = String(user.localId);
+      if (typeof user.customAttributes === "string" && user.customAttributes.trim()) {
+        try {
+          const claims = JSON.parse(user.customAttributes);
+          if (claims?.isAdmin === true) {
+            role = "ADMIN";
+          } else {
+            role = String(claims?.role || "").trim().toUpperCase();
+          }
+        } catch {
+          // ignore malformed customAttributes JSON
         }
-      } catch {
-        // ignore malformed customAttributes JSON
       }
+      lookupOk = true;
+    } catch {
+      if (attempt === 1) return null;
+    } finally {
+      clearTimeout(lookupTimeout);
     }
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(lookupTimeout);
   }
+  if (!lookupOk) return null;
 
   if (!FIREBASE_PROJECT_ID) {
     return { idToken, uid, role, isSuspended: false };

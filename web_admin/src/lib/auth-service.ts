@@ -260,6 +260,10 @@ export async function reloadCompanyUser(): Promise<boolean> {
     return false;
   }
   await auth.currentUser.reload();
+  if (auth.currentUser.emailVerified) {
+    // Force-refresh ID token so Firestore rules immediately see email_verified == true
+    await auth.currentUser.getIdToken(true);
+  }
   return Boolean(auth.currentUser.emailVerified);
 }
 
