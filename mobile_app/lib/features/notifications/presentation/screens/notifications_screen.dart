@@ -301,39 +301,12 @@ class _NotificationsScreenState extends State<NotificationsScreen>
           if (!item.isRead) {
             provider.markAsRead(item.id);
           }
-          final isCompany =
-              context.read<AuthProvider>().user?.isCompany == true;
           final url = item.actionUrl?.trim();
-          final parsedUri =
-              (url != null && url.isNotEmpty) ? Uri.tryParse(url) : null;
-          final jobId = parsedUri?.queryParameters['jobId']?.trim().isNotEmpty == true
-              ? parsedUri!.queryParameters['jobId']!.trim()
-              : item.data?['jobId']?.toString().trim();
 
           if (url != null && url.isNotEmpty) {
             final lower = url.toLowerCase();
             if (lower.startsWith('http://') || lower.startsWith('https://')) {
               UrlLauncherHelper.openUrl(context, url);
-              return;
-            }
-            if (url.startsWith('/company/applicants')) {
-              context.push(
-                (jobId != null && jobId.isNotEmpty)
-                    ? '/company/jobs/$jobId/applicants'
-                    : AppRoutes.companyJobs,
-              );
-              return;
-            }
-            if (url.startsWith('/company/exams')) {
-              context.push(AppRoutes.companyExams);
-              return;
-            }
-            if (url.startsWith('/company/interviews')) {
-              context.push(AppRoutes.companyInterviews);
-              return;
-            }
-            if (url.startsWith('/company/offers')) {
-              context.push(AppRoutes.companyOffers);
               return;
             }
             if (url.startsWith('/candidate/exams')) {
@@ -352,32 +325,23 @@ class _NotificationsScreenState extends State<NotificationsScreen>
               context.push(AppRoutes.candidateApplications);
               return;
             }
-            if (url.startsWith('/')) {
-              context.push(url);
+            if (url.startsWith('/community')) {
+              context.push(AppRoutes.community);
               return;
             }
           }
           switch (item.type) {
             case NotificationType.exam:
-              context.push(
-                  isCompany ? AppRoutes.companyExams : AppRoutes.candidateExams);
+              context.push(AppRoutes.candidateExams);
               break;
             case NotificationType.interview:
-              context.push(isCompany
-                  ? AppRoutes.companyInterviews
-                  : AppRoutes.candidateInterviews);
+              context.push(AppRoutes.candidateInterviews);
               break;
             case NotificationType.offer:
-              context.push(isCompany
-                  ? AppRoutes.companyOffers
-                  : AppRoutes.candidateOffers);
+              context.push(AppRoutes.candidateOffers);
               break;
             case NotificationType.application:
-              context.push(isCompany
-                  ? ((jobId != null && jobId.isNotEmpty)
-                      ? '/company/jobs/$jobId/applicants'
-                      : AppRoutes.companyJobs)
-                  : AppRoutes.candidateApplications);
+              context.push(AppRoutes.candidateApplications);
               break;
             case NotificationType.community:
               context.push(AppRoutes.community);

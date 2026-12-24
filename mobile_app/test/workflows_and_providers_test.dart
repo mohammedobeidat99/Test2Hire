@@ -11,28 +11,18 @@ import 'package:mobile_app/core/widgets/status_badge.dart';
 import 'package:mobile_app/features/applications/domain/entities/job_application.dart';
 import 'package:mobile_app/features/applications/domain/repositories/application_repository.dart';
 import 'package:mobile_app/features/applications/presentation/providers/candidate_applications_provider.dart';
-import 'package:mobile_app/features/applications/presentation/providers/company_applicants_provider.dart';
 import 'package:mobile_app/features/assessments/data/models/take_home_challenge_model.dart';
 import 'package:mobile_app/features/auth/domain/entities/app_user.dart';
-import 'package:mobile_app/features/evaluation/domain/entities/candidate_scorecard.dart';
-import 'package:mobile_app/features/evaluation/domain/repositories/evaluation_repository.dart';
-import 'package:mobile_app/features/evaluation/presentation/providers/evaluation_provider.dart';
 import 'package:mobile_app/features/exams/domain/entities/exam_template.dart';
 import 'package:mobile_app/features/exams/domain/repositories/exam_repository.dart';
 import 'package:mobile_app/features/exams/presentation/providers/candidate_exams_provider.dart';
-import 'package:mobile_app/features/exams/presentation/providers/company_exams_provider.dart';
 import 'package:mobile_app/features/interviews/data/models/interview_model.dart';
 import 'package:mobile_app/features/interviews/domain/entities/interview.dart';
 import 'package:mobile_app/features/jobs/domain/entities/job_posting.dart';
 import 'package:mobile_app/features/jobs/domain/repositories/job_repository.dart';
 import 'package:mobile_app/features/jobs/presentation/providers/candidate_jobs_provider.dart';
-import 'package:mobile_app/features/jobs/presentation/providers/company_jobs_provider.dart';
 import 'package:mobile_app/features/notifications/data/models/notification_model.dart';
 import 'package:mobile_app/features/notifications/domain/entities/notification_item.dart';
-import 'package:mobile_app/features/questions/domain/entities/question.dart';
-import 'package:mobile_app/features/questions/domain/entities/question_bank.dart';
-import 'package:mobile_app/features/questions/domain/repositories/question_repository.dart';
-import 'package:mobile_app/features/questions/presentation/providers/questions_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // ---------------------------------------------------------------------------
@@ -280,125 +270,6 @@ class _FakeExamRepo implements ExamRepository {
   }
 }
 
-class _FakeQuestionRepo implements QuestionRepository {
-  List<Question> storedQuestions = [];
-  List<Question> generatedQuestions = [];
-  Failure? failureToThrow;
-
-  @override
-  Future<int> bulkImportQuestions(String bankId, List<Question> questions) async {
-    if (failureToThrow != null) throw failureToThrow!;
-    return questions.length;
-  }
-
-  @override
-  Future<String> createQuestion(Question question) async {
-    if (failureToThrow != null) throw failureToThrow!;
-    return 'q_created';
-  }
-
-  @override
-  Future<String> createQuestionBank(QuestionBank bank) async => 'bank_1';
-
-  @override
-  Future<void> deleteQuestion(String questionId, String bankId) async {
-    if (failureToThrow != null) throw failureToThrow!;
-  }
-
-  @override
-  Future<void> deleteQuestionBank(String bankId) async {}
-
-  @override
-  Future<List<Question>> generateQuestionsWithAI({
-    required String companyId,
-    required String bankId,
-    required String jobTitle,
-    List<String> requiredSkills = const [],
-    String difficulty = 'MID',
-    int questionCount = 5,
-    String questionType = 'SINGLE_CHOICE',
-  }) async {
-    if (failureToThrow != null) throw failureToThrow!;
-    return generatedQuestions;
-  }
-
-  @override
-  Future<List<QuestionBank>> getQuestionBanks(String companyId) async => [];
-
-  @override
-  Future<List<Question>> getQuestions(
-    String bankId, {
-    QuestionDifficulty? difficulty,
-    QuestionType? type,
-    String? searchQuery,
-  }) async {
-    if (failureToThrow != null) throw failureToThrow!;
-    return storedQuestions;
-  }
-
-  @override
-  Stream<List<QuestionBank>> listenQuestionBanks(String companyId) =>
-      const Stream.empty();
-
-  @override
-  Stream<List<Question>> listenQuestions(String bankId) =>
-      const Stream.empty();
-
-  @override
-  Future<void> updateQuestion(Question question) async {
-    if (failureToThrow != null) throw failureToThrow!;
-  }
-
-  @override
-  Future<void> updateQuestionBank(QuestionBank bank) async {}
-}
-
-class _FakeEvaluationRepo implements EvaluationRepository {
-  final StreamController<CandidateScorecard?> scorecardController =
-      StreamController<CandidateScorecard?>.broadcast();
-  final StreamController<List<CandidateScorecard>> rankingsController =
-      StreamController<List<CandidateScorecard>>.broadcast();
-
-  CandidateScorecard? scorecardToReturn;
-  List<CandidateScorecard> rankingsToReturn = [];
-  bool shouldThrow = false;
-
-  @override
-  Future<CandidateScorecard> calculateScorecard({
-    required String applicationId,
-    ScorecardWeights? customWeights,
-  }) async {
-    if (shouldThrow) throw Exception('Scorecard computation failed');
-    return scorecardToReturn!;
-  }
-
-  @override
-  Future<List<CandidateScorecard>> getJobRankings(String jobId) async =>
-      rankingsToReturn;
-
-  @override
-  Future<CandidateScorecard?> getScorecard(String applicationId) async =>
-      scorecardToReturn;
-
-  @override
-  Stream<List<CandidateScorecard>> listenJobRankings(String jobId) =>
-      rankingsController.stream;
-
-  @override
-  Stream<CandidateScorecard?> listenScorecard(String applicationId) =>
-      scorecardController.stream;
-
-  @override
-  Future<void> recalculateJobRankings(String jobId) async {
-    if (shouldThrow) throw Exception('Recalculate rankings failed');
-  }
-
-  void dispose() {
-    scorecardController.close();
-    rankingsController.close();
-  }
-}
-
 JobPosting _makeJob({
   required String id,
   required String title,
@@ -451,89 +322,6 @@ JobApplication _makeApp({
 }
 
 void main() {
-  group('CompanyJobsProvider workflow & validation logic', () {
-    late _FakeJobRepo repo;
-    late CompanyJobsProvider provider;
-
-    setUp(() {
-      repo = _FakeJobRepo();
-      provider = CompanyJobsProvider(jobRepository: repo);
-    });
-
-    tearDown(() {
-      provider.dispose();
-      repo.dispose();
-    });
-
-    test('computes status counts, totalApplicantsCount, and status filtering', () async {
-      repo.storedJobs = [
-        _makeJob(id: '1', title: 'A', status: JobStatus.published, applicantsCount: 5),
-        _makeJob(id: '2', title: 'B', status: JobStatus.draft, applicantsCount: 0),
-        _makeJob(id: '3', title: 'C', status: JobStatus.closed, applicantsCount: 12),
-        _makeJob(id: '4', title: 'D', status: JobStatus.published, applicantsCount: 3),
-      ];
-
-      await provider.loadCompanyJobs('comp_1');
-
-      expect(provider.totalJobsCount, 4);
-      expect(provider.publishedJobsCount, 2);
-      expect(provider.draftJobsCount, 1);
-      expect(provider.closedJobsCount, 1);
-      expect(provider.totalApplicantsCount, 20);
-
-      provider.setStatusFilter(JobStatus.published);
-      expect(provider.jobs.map((j) => j.id), ['1', '4']);
-
-      provider.setStatusFilter(null);
-      expect(provider.jobs.length, 4);
-    });
-
-    test('createJob trims inputs, deletes locally, and surfaces Failure messages', () async {
-      final createdId = await provider.createJob(
-        companyId: 'comp_1',
-        companyName: 'Apex',
-        title: '  Flutter Lead  ',
-        description: '  Lead mobile architecture  ',
-        jobType: JobType.fullTime,
-        workplaceType: WorkplaceType.remote,
-        experienceLevel: ExperienceLevel.lead,
-        location: const JobLocation(city: 'Amman', country: 'Jordan'),
-        status: JobStatus.published,
-      );
-
-      expect(createdId, 'created_job_1');
-      expect(repo.lastCreatedJob?.title, 'Flutter Lead');
-      expect(repo.lastCreatedJob?.description, 'Lead mobile architecture');
-      expect(provider.successMessage, 'Job vacancy successfully published!');
-
-      repo.storedJobs = [_makeJob(id: 'j_del', title: 'Temp')];
-      await provider.loadCompanyJobs('comp_1');
-      final deleted = await provider.deleteJob('j_del');
-      expect(deleted, isTrue);
-      expect(provider.allJobs, isEmpty);
-
-      provider.clearMessages();
-      expect(provider.successMessage, isNull);
-      expect(provider.errorMessage, isNull);
-
-      repo.failureToThrow = const ValidationFailure('Invalid salary band');
-      final failedId = await provider.createJob(
-        companyId: 'comp_1',
-        companyName: 'Apex',
-        title: 'Role',
-        description: 'Desc',
-        jobType: JobType.fullTime,
-        workplaceType: WorkplaceType.onSite,
-        experienceLevel: ExperienceLevel.entry,
-        location: const JobLocation(city: 'Amman', country: 'Jordan'),
-        status: JobStatus.draft,
-      );
-      expect(failedId, isNull);
-      expect(provider.errorMessage, 'Invalid salary band');
-      expect(provider.isSaving, isFalse);
-    });
-  });
-
   group('CandidateJobsProvider discovery, matching & SharedPreferences', () {
     late _FakeJobRepo repo;
     late CandidateJobsProvider provider;
@@ -637,20 +425,17 @@ void main() {
     });
   });
 
-  group('CandidateApplicationsProvider & CompanyApplicantsProvider workflows', () {
+  group('CandidateApplicationsProvider workflows', () {
     late _FakeApplicationRepo repo;
     late CandidateApplicationsProvider candidateProvider;
-    late CompanyApplicantsProvider companyProvider;
 
     setUp(() {
       repo = _FakeApplicationRepo();
       candidateProvider = CandidateApplicationsProvider(repository: repo);
-      companyProvider = CompanyApplicantsProvider(repository: repo);
     });
 
     tearDown(() {
       candidateProvider.dispose();
-      companyProvider.dispose();
       repo.dispose();
     });
 
@@ -695,137 +480,22 @@ void main() {
       expect(candidateProvider.applications.first.id, 'remote_new');
       expect(candidateProvider.isJobApplied('job_2'), isTrue);
     });
-
-    test('CompanyApplicantsProvider computes counts, composite AI score, and mutually exclusive sorts', () async {
-      repo.jobApplicants = [
-        _makeApp(
-          id: 'a1',
-          jobId: 'j1',
-          status: ApplicationStatus.applied,
-          examScore: 80.0,
-          overallFitScore: 60,
-        ),
-        _makeApp(
-          id: 'a2',
-          jobId: 'j1',
-          status: ApplicationStatus.passed,
-          examScore: 95.0,
-          overallFitScore: 90,
-        ),
-        _makeApp(
-          id: 'a3',
-          jobId: 'j1',
-          status: ApplicationStatus.interviewScheduled,
-          examScore: 60.0,
-          overallFitScore: 78,
-        ),
-        _makeApp(
-          id: 'a4',
-          jobId: 'j1',
-          status: ApplicationStatus.rejected,
-          examScore: 40.0,
-          overallFitScore: 50,
-        ),
-      ];
-
-      await companyProvider.loadJobApplicants('j1');
-
-      expect(companyProvider.totalCount, 4);
-      expect(companyProvider.appliedCount, 1);
-      expect(companyProvider.examCount, 1); // passed
-      expect(companyProvider.interviewCount, 1);
-      expect(companyProvider.rejectedCount, 1);
-      // Top performers: a1 (exam >= 70), a2 (passed & exam >= 70), a3 (fit >= 75)
-      expect(companyProvider.topPerformersCount, 3);
-
-      // Mutually exclusive sorting
-      companyProvider.toggleSortByExamScore();
-      expect(companyProvider.sortByExamScore, isTrue);
-      expect(companyProvider.sortByFitScore, isFalse);
-      expect(companyProvider.applicants.map((a) => a.id), ['a2', 'a1', 'a3', 'a4']);
-
-      companyProvider.toggleSortByFitScore();
-      expect(companyProvider.sortByFitScore, isTrue);
-      expect(companyProvider.sortByExamScore, isFalse);
-      expect(companyProvider.applicants.map((a) => a.id), ['a2', 'a3', 'a1', 'a4']);
-
-      // Composite score formula: ((examScore * 0.6) + (cvMatchScore * 0.4)).round()
-      // For a1: examScore 80 * 0.6 (48) + cvMatchScore 90 * 0.4 (36) = 84
-      final parsed = await companyProvider.parseApplicantCv('a1');
-      expect(parsed?.cvMatchScore, 90);
-      final updatedA1 = companyProvider.allApplicants.firstWhere((a) => a.id == 'a1');
-      expect(updatedA1.overallFitScore, 84);
-
-      // Status update with rejection reason
-      final moved = await companyProvider.updateApplicantStatus(
-        'a3',
-        ApplicationStatus.rejected,
-        reason: 'Role filled',
-      );
-      expect(moved, isTrue);
-      expect(repo.lastStatusUpdated, ApplicationStatus.rejected);
-      expect(repo.lastRejectionReason, 'Role filled');
-    });
   });
 
-  group('CompanyExamsProvider, CandidateExamsProvider, QuestionsProvider & EvaluationProvider', () {
+  group('CandidateExamsProvider workflows', () {
     late _FakeExamRepo examRepo;
-    late _FakeQuestionRepo questionRepo;
-    late _FakeEvaluationRepo evalRepo;
-    late CompanyExamsProvider companyExams;
     late CandidateExamsProvider candidateExams;
-    late QuestionsProvider questionsProvider;
-    late EvaluationProvider evalProvider;
 
     setUp(() {
       examRepo = _FakeExamRepo();
-      questionRepo = _FakeQuestionRepo();
-      evalRepo = _FakeEvaluationRepo();
-      companyExams = CompanyExamsProvider(repository: examRepo);
       candidateExams = CandidateExamsProvider(repository: examRepo);
-      questionsProvider = QuestionsProvider(repository: questionRepo);
-      evalProvider = EvaluationProvider(repository: evalRepo);
     });
 
     tearDown(() {
-      companyExams.dispose();
       candidateExams.dispose();
-      questionsProvider.dispose();
-      evalProvider.dispose();
-      evalRepo.dispose();
     });
 
-    test('CompanyExamsProvider and CandidateExamsProvider manage templates and attempts', () async {
-      examRepo.exams = [
-        const ExamTemplate(
-          id: 'ex_1',
-          companyId: 'comp_1',
-          title: 'Dart Core',
-          description: 'Core language',
-        ),
-      ];
-      await companyExams.loadCompanyExams('comp_1');
-      expect(companyExams.totalExamsCount, 1);
-
-      final assigned = await companyExams.assignExam(
-        examId: 'ex_1',
-        applicationId: 'app_1',
-        candidateId: 'cand_1',
-        durationMinutes: 60,
-      );
-      expect(assigned?.assessmentUrl, 'https://test2here-72346.web.app/exam/tok_new');
-
-      final aiExamId = await companyExams.quickGenerateExamForRole(
-        companyId: 'comp_1',
-        roleTitle: 'Flutter Architect',
-      );
-      expect(aiExamId, 'exam_ai_1');
-      expect(examRepo.loadExamsCalls, 2);
-
-      final deleted = await companyExams.deleteExam('ex_1');
-      expect(deleted, isTrue);
-      expect(companyExams.totalExamsCount, 0);
-
+    test('CandidateExamsProvider tracks pending, in-progress, and completed attempts', () async {
       examRepo.attempts = [
         const ExamAttempt(
           id: 'at_1',
@@ -874,123 +544,6 @@ void main() {
       expect(candidateExams.pendingCount, 1);
       expect(candidateExams.inProgressCount, 1);
       expect(candidateExams.completedCount, 1);
-    });
-
-    test('QuestionsProvider filters by difficulty, type, and tag search and updates totals', () async {
-      questionRepo.storedQuestions = [
-        const Question(
-          id: 'q1',
-          bankId: 'b1',
-          companyId: 'c1',
-          title: 'Isolates in Dart',
-          description: 'Concurrency',
-          type: QuestionType.singleChoice,
-          difficulty: QuestionDifficulty.easy,
-          points: 5,
-          tags: ['async', 'dart'],
-        ),
-        const Question(
-          id: 'q2',
-          bankId: 'b1',
-          companyId: 'c1',
-          title: 'Implement LRU Cache',
-          description: 'O(1) get and put',
-          type: QuestionType.coding,
-          difficulty: QuestionDifficulty.hard,
-          points: 20,
-          tags: ['algorithms'],
-        ),
-      ];
-
-      await questionsProvider.loadQuestions('b1');
-      expect(questionsProvider.totalCount, 2);
-      expect(questionsProvider.totalPoints, 25);
-      expect(questionsProvider.easyCount, 1);
-      expect(questionsProvider.hardCount, 1);
-      expect(questionsProvider.mcqCount, 1);
-      expect(questionsProvider.codingCount, 1);
-
-      questionsProvider.setDifficultyFilter(QuestionDifficulty.hard);
-      expect(questionsProvider.questions.map((q) => q.id), ['q2']);
-
-      questionsProvider.setDifficultyFilter(null);
-      questionsProvider.setTypeFilter(QuestionType.singleChoice);
-      questionsProvider.setSearchQuery('async');
-      expect(questionsProvider.questions.map((q) => q.id), ['q1']);
-
-      questionRepo.generatedQuestions = [
-        const Question(
-          id: 'q3',
-          bankId: 'b1',
-          companyId: 'c1',
-          title: 'Stream vs Future',
-          description: 'Reactive Dart',
-          type: QuestionType.shortAnswer,
-          points: 10,
-        ),
-      ];
-      questionsProvider.setTypeFilter(null);
-      questionsProvider.setSearchQuery(null);
-      await questionsProvider.generateQuestionsWithAI(
-        companyId: 'c1',
-        bankId: 'b1',
-        jobTitle: 'Dart Engineer',
-      );
-      expect(questionsProvider.totalCount, 3);
-      expect(questionsProvider.totalPoints, 35);
-    });
-
-    test('EvaluationProvider sorts rankings by breakdown metrics and captures errors', () async {
-      evalRepo.rankingsToReturn = [
-        const CandidateScorecard(
-          id: 's1',
-          applicationId: 'a1',
-          jobId: 'j1',
-          companyId: 'c1',
-          candidateId: 'u1',
-          candidateName: 'One',
-          candidateEmail: 'one@t.com',
-          compositeScore: 80,
-          recommendation: ScorecardRecommendation.recommended,
-          breakdown: ScoreBreakdown(
-            cvMatchScore: 95,
-            examScore: 70,
-            interviewScore: 75,
-          ),
-        ),
-        const CandidateScorecard(
-          id: 's2',
-          applicationId: 'a2',
-          jobId: 'j1',
-          companyId: 'c1',
-          candidateId: 'u2',
-          candidateName: 'Two',
-          candidateEmail: 'two@t.com',
-          compositeScore: 88,
-          recommendation: ScorecardRecommendation.stronglyRecommended,
-          breakdown: ScoreBreakdown(
-            cvMatchScore: 60,
-            examScore: 98,
-            interviewScore: 90,
-          ),
-        ),
-      ];
-
-      await evalProvider.recalculateJobRankings('j1');
-      expect(evalProvider.jobRankings.map((s) => s.id), ['s2', 's1']);
-
-      evalProvider.setSortFilter(RankingSortFilter.cvMatch);
-      expect(evalProvider.jobRankings.map((s) => s.id), ['s1', 's2']);
-
-      evalProvider.setRecommendationFilter(
-        ScorecardRecommendation.stronglyRecommended,
-      );
-      expect(evalProvider.jobRankings.map((s) => s.id), ['s2']);
-
-      evalRepo.shouldThrow = true;
-      await evalProvider.calculateScorecard(applicationId: 'a1');
-      expect(evalProvider.errorMessage, contains('Scorecard computation failed'));
-      expect(evalProvider.isCalculating, isFalse);
     });
   });
 

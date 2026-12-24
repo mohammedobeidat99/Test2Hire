@@ -25,12 +25,12 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     setState(() => _isChecking = false);
 
     final user = authProvider.user;
-    final isDemo = user?.email == 'hr@techcorp.com' ||
-        user?.email == 'ahmed@test.com' ||
-        user?.email == 'candidate@test.com';
+    final isDemo =
+        user?.email == 'ahmed@test.com' || user?.email == 'candidate@test.com';
     if (user != null && (user.isEmailVerified || isDemo)) {
-      if (user.isCompany) {
-        context.go('/company/home');
+      if (user.isCompany || user.isAdmin) {
+        await authProvider.signOut();
+        if (mounted) context.go('/login');
       } else {
         context.go('/candidate/home');
       }

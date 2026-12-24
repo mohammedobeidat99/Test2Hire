@@ -33,28 +33,31 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted) return;
     final user = authProvider.user;
     if (user != null) {
-      if (user.isCompany) {
+      if (user.isCompany || user.isAdmin) {
+        final isAdminAccount = user.isAdmin;
         await authProvider.signOut();
         if (!mounted) return;
         showDialog(
           context: context,
           builder: (ctx) => AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            title: const Row(
+            title: Row(
               children: [
-                Icon(Icons.business_center, color: Color(0xFF2563EB)),
-                SizedBox(width: 10),
+                const Icon(Icons.business_center, color: Color(0xFF2563EB)),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'بوابة الشركات على الويب',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    isAdminAccount ? 'لوحة الإدارة (الويب)' : 'بوابة الشركات (الويب)',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
             ),
-            content: const Text(
-              'هذا الحساب مسجل كشركة / صاحب عمل.\n\nتم تخصيص منصة أصحاب الشركات بالكامل على الويب عبر أجهزة الكمبيوتر للحصول على أفضل تجربة لإدارة الوظائف، استعراض السير الذاتية (CVs)، ومتابعة المرشحين والاختبارات.\n\nيرجى تسجيل الدخول من خلال متصفح الويب على الحاسوب.',
-              style: TextStyle(fontSize: 13, height: 1.6),
+            content: Text(
+              isAdminAccount
+                  ? 'هذا الحساب مسجل كمشرف للمنصة.\n\nيرجى تسجيل الدخول عبر لوحة الإدارة على متصفح الويب على الحاسوب.'
+                  : 'هذا الحساب مسجل كشركة / صاحب عمل.\n\nتم تخصيص منصة أصحاب الشركات بالكامل على الويب عبر أجهزة الكمبيوتر للحصول على أفضل تجربة لإدارة الوظائف، استعراض السير الذاتية (CVs)، ومتابعة المرشحين والاختبارات.\n\nيرجى تسجيل الدخول من خلال متصفح الويب على الحاسوب.',
+              style: const TextStyle(fontSize: 13, height: 1.6),
             ),
             actions: [
               TextButton(

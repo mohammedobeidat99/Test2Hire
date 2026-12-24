@@ -105,11 +105,6 @@ class NotificationsProvider extends ChangeNotifier {
         body: 'نظام التنبيهات يعمل بنجاح وكفاءة في التطبيق الآن.',
         type: NotificationType.system,
       );
-      // Immediately show local notification in system tray & lockscreen
-      await FcmService.showNotification(
-        title: 'إشعار تجريبي ناجح! 🔔',
-        body: 'نظام التنبيهات يعمل بنجاح وكفاءة في التطبيق الآن.',
-      );
     } catch (e) {
       _errorMessage = e.toString();
       notifyListeners();

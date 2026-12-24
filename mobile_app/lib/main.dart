@@ -11,7 +11,7 @@ void main() async {
 
   FlutterError.onError = (FlutterErrorDetails details) {
     FlutterError.presentError(details);
-    debugPrint('🚨 [ERROR]: ${details.exception}');
+    debugPrint(' [ERROR]: ${details.exception}');
     final st = details.stack?.toString().split('\n') ?? [];
     for (int i = 0; i < (st.length > 10 ? 10 : st.length); i++) {
       debugPrint('   #$i: ${st[i]}');

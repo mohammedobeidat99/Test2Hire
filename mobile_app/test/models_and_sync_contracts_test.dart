@@ -7,9 +7,6 @@ import 'package:mobile_app/features/auth/data/models/user_model.dart';
 import 'package:mobile_app/features/career_site/data/models/company_career_page_model.dart';
 import 'package:mobile_app/features/career_site/domain/entities/company_career_page.dart';
 import 'package:mobile_app/features/community/domain/entities/community_post.dart';
-import 'package:mobile_app/features/company/data/models/company_profile_model.dart';
-import 'package:mobile_app/features/evaluation/data/models/candidate_scorecard_model.dart';
-import 'package:mobile_app/features/evaluation/domain/entities/candidate_scorecard.dart';
 import 'package:mobile_app/features/exams/data/models/exam_template_model.dart';
 import 'package:mobile_app/features/exams/domain/entities/exam_template.dart';
 import 'package:mobile_app/features/interviews/data/models/interview_model.dart';
@@ -20,9 +17,6 @@ import 'package:mobile_app/features/offers/data/models/job_offer_model.dart';
 import 'package:mobile_app/features/offers/domain/entities/job_offer.dart';
 import 'package:mobile_app/features/profile/data/models/candidate_profile_model.dart';
 import 'package:mobile_app/features/profile/domain/entities/candidate_profile.dart';
-import 'package:mobile_app/features/questions/data/models/question_bank_model.dart';
-import 'package:mobile_app/features/questions/data/models/question_model.dart';
-import 'package:mobile_app/features/questions/domain/entities/question.dart';
 
 import 'helpers/fake_firestore_helpers.dart';
 
@@ -249,7 +243,7 @@ void main() {
     });
   });
 
-  group('ExamTemplate, ExamAttempt & QuestionModel cross-platform contracts', () {
+  group('ExamTemplate & ExamAttempt cross-platform contracts', () {
     test('ExamTemplateModel round-trips cross-platform exam configuration flags', () {
       final created = DateTime(2026, 10, 12, 14, 0);
       final doc = FakeDocumentSnapshot('exam_1', {
@@ -374,180 +368,9 @@ void main() {
         'https://test2here-72346.web.app/exam/SECURE_TOK_99',
       );
     });
-
-    test('QuestionModel serializes all 5 QuestionTypes (SINGLE_CHOICE, MULTIPLE_CHOICE, TRUE_FALSE, CODING, SHORT_ANSWER)', () {
-      final typesToVerify = <Map<String, dynamic>>[
-        {
-          'id': 'q_single',
-          'type': 'SINGLE_CHOICE',
-          'difficulty': 'EASY',
-          'points': 5,
-          'options': [
-            {'id': 'a', 'text': 'Const constructor', 'isCorrect': true},
-            {'id': 'b', 'text': 'Dynamic cast', 'isCorrect': false},
-          ],
-          'correctAnswers': ['a'],
-          'expectedMcq': true,
-          'expectedCoding': false,
-        },
-        {
-          'id': 'q_multi',
-          'type': 'MULTIPLE_CHOICE',
-          'difficulty': 'MEDIUM',
-          'points': 10,
-          'options': [
-            {'id': 'a', 'text': 'StatelessWidget', 'isCorrect': true},
-            {'id': 'b', 'text': 'StatefulWidget', 'isCorrect': true},
-            {'id': 'c', 'text': 'ThreadWidget', 'isCorrect': false},
-          ],
-          'correctAnswers': ['a', 'b'],
-          'expectedMcq': true,
-          'expectedCoding': false,
-        },
-        {
-          'id': 'q_tf',
-          'type': 'TRUE_FALSE',
-          'difficulty': 'EASY',
-          'points': 2,
-          'options': [
-            {'id': 'true', 'text': 'True', 'isCorrect': true},
-            {'id': 'false', 'text': 'False', 'isCorrect': false},
-          ],
-          'correctAnswers': ['true'],
-          'expectedMcq': true,
-          'expectedCoding': false,
-        },
-        {
-          'id': 'q_code',
-          'type': 'CODING',
-          'difficulty': 'HARD',
-          'points': 25,
-          'options': <Map<String, dynamic>>[],
-          'correctAnswers': <String>[],
-          'sampleCodeSnippet': 'List<int> twoSum(List<int> nums, int target) {}',
-          'programmingLanguage': 'dart',
-          'expectedMcq': false,
-          'expectedCoding': true,
-        },
-        {
-          'id': 'q_short',
-          'type': 'SHORT_ANSWER',
-          'difficulty': 'MEDIUM',
-          'points': 10,
-          'options': <Map<String, dynamic>>[],
-          'correctAnswers': ['BuildContext', 'widget tree'],
-          'expectedMcq': false,
-          'expectedCoding': false,
-        },
-      ];
-
-      for (final spec in typesToVerify) {
-        final doc = FakeDocumentSnapshot(spec['id'] as String, {
-          'bankId': 'bank_1',
-          'companyId': 'comp_1',
-          'title': 'Title for ${spec['type']}',
-          'description': 'Prompt for ${spec['type']}',
-          'type': spec['type'],
-          'difficulty': spec['difficulty'],
-          'points': spec['points'],
-          'options': spec['options'],
-          'correctAnswers': spec['correctAnswers'],
-          'sampleCodeSnippet': spec['sampleCodeSnippet'],
-          'programmingLanguage': spec['programmingLanguage'],
-          'tags': ['flutter', 'dart'],
-        });
-
-        final parsed = QuestionModel.fromFirestore(doc);
-        expect(parsed.type.toShortString(), spec['type']);
-        expect(parsed.difficulty.toShortString(), spec['difficulty']);
-        expect(parsed.isMCQ, spec['expectedMcq']);
-        expect(parsed.isCoding, spec['expectedCoding']);
-        expect(parsed.points, spec['points']);
-        expect(parsed.sampleCodeSnippet, spec['sampleCodeSnippet']);
-        expect(parsed.programmingLanguage, spec['programmingLanguage']);
-
-        final serialized = QuestionModel.fromEntity(parsed).toFirestore();
-        expect(serialized['type'], spec['type']);
-        expect(serialized['difficulty'], spec['difficulty']);
-        expect(serialized['correctAnswers'], spec['correctAnswers']);
-        expect((serialized['options'] as List).length, (spec['options'] as List).length);
-      }
-
-      // Unknown enum fallbacks remain safe
-      expect(
-        QuestionTypeExtension.fromString('UNKNOWN_TYPE'),
-        QuestionType.singleChoice,
-      );
-      expect(
-        QuestionDifficultyExtension.fromString('UNKNOWN_DIFF'),
-        QuestionDifficulty.medium,
-      );
-    });
-
-    test('QuestionBankModel parses and serializes bank metadata', () {
-      final doc = FakeDocumentSnapshot('bank_1', {
-        'companyId': 'comp_1',
-        'title': 'Mobile Engineering Bank',
-        'description': 'Flutter & iOS questions',
-        'category': 'Mobile',
-        'tags': ['dart', 'swift'],
-        'questionsCount': 12,
-        'totalPoints': 120,
-        'isArchived': false,
-      });
-
-      final bank = QuestionBankModel.fromFirestore(doc);
-      expect(bank.id, 'bank_1');
-      expect(bank.category, 'Mobile');
-      expect(bank.questionsCount, 12);
-      expect(bank.totalPoints, 120);
-
-      final updated = bank.copyWith(questionsCount: 15);
-      final serialized = QuestionBankModel.fromEntity(updated).toFirestore();
-      expect(serialized['questionsCount'], 15);
-      expect(serialized['title'], 'Mobile Engineering Bank');
-    });
   });
 
-  group('CompanyProfileModel & CompanyCareerPageModel contracts', () {
-    test('CompanyProfileModel parses Firestore doc and verification statuses', () {
-      final verifiedAt = DateTime(2026, 9, 15, 11, 0);
-      final doc = FakeDocumentSnapshot('comp_1', {
-        'ownerUid': 'owner_1',
-        'name': 'Apex Technologies',
-        'legalName': 'Apex Tech LLC',
-        'industry': 'FinTech',
-        'website': 'https://apextech.example.com',
-        'logoUrl': 'https://apextech.example.com/logo.png',
-        'description': 'Enterprise hiring platform.',
-        'location': {
-          'city': 'Amman',
-          'country': 'Jordan',
-          'address': 'King Hussein Business Park',
-        },
-        'contactEmail': 'hr@apextech.example.com',
-        'contactPhone': '+962790000000',
-        'teamSize': '51-200',
-        'verificationStatus': 'APPROVED',
-        'verifiedAt': Timestamp.fromDate(verifiedAt),
-      });
-
-      final profile = CompanyProfileModel.fromFirestore(doc);
-      expect(profile.id, 'comp_1');
-      expect(profile.isApproved, isTrue);
-      expect(profile.isPending, isFalse);
-      expect(
-        profile.location?.formatted,
-        'King Hussein Business Park, Amman, Jordan',
-      );
-      expect(profile.verifiedAt, verifiedAt);
-
-      final toMap = profile.toFirestore();
-      expect(toMap['name'], 'Apex Technologies');
-      expect((toMap['location'] as Map)['city'], 'Amman');
-      expect(toMap['industry'], 'FinTech');
-    });
-
+  group('CompanyCareerPageModel contracts', () {
     test('CompanyCareerPageModel parses Map/String location and branding color fallbacks', () {
       final careerPage = CompanyCareerPageModel.fromMap({
         'name': 'Apex Labs',
@@ -760,7 +583,7 @@ void main() {
     });
   });
 
-  group('UserModel, CandidateProfileModel & CandidateScorecardModel contracts', () {
+  group('UserModel & CandidateProfileModel contracts', () {
     test('UserModel parses roles and merges Auth/Firestore email verification', () {
       final doc = FakeDocumentSnapshot('u_1', {
         'email': 'recruiter@apex.com',
@@ -827,42 +650,6 @@ void main() {
       expect(fullProfile.languages.first.proficiency, LanguageProficiency.native);
       expect(fullProfile.toFirestore()['isProfileComplete'], isTrue);
     });
-
-    test('CandidateScorecardModel serializes breakdown, weights, and recommendation', () {
-      final doc = FakeDocumentSnapshot('sc_1', {
-        'applicationId': 'app_1',
-        'jobId': 'job_1',
-        'companyId': 'comp_1',
-        'candidateId': 'cand_1',
-        'candidateName': 'Ahmad',
-        'candidateEmail': 'ahmad@test.com',
-        'compositeScore': 91,
-        'ranking': 1,
-        'recommendation': 'STRONGLY_RECOMMENDED',
-        'weights': {
-          'cvMatchWeight': 0.25,
-          'examScoreWeight': 0.45,
-          'interviewWeight': 0.30,
-        },
-        'breakdown': {
-          'cvMatchScore': 88,
-          'examScore': 95,
-          'interviewScore': 89,
-        },
-        'calculatedAt': '2026-11-10T10:00:00.000Z',
-      });
-
-      final card = CandidateScorecardModel.fromFirestore(doc);
-      expect(card.compositeScore, 91);
-      expect(card.ranking, 1);
-      expect(card.recommendation, ScorecardRecommendation.stronglyRecommended);
-      expect(card.weights.examScoreWeight, 0.45);
-      expect(card.breakdown.examScore, 95);
-
-      final map = card.toMap();
-      expect(map['recommendation'], 'STRONGLY_RECOMMENDED');
-      expect((map['breakdown'] as Map)['interviewScore'], 89);
-    });
   });
 
   group('Null Firestore Snapshot & Cross-Platform Status Regression Safety', () {
@@ -873,9 +660,6 @@ void main() {
       expect(JobApplicationModel.fromFirestore(missingDoc).id, 'missing_1');
       expect(ExamTemplateModel.fromFirestore(missingDoc).id, 'missing_1');
       expect(ExamAttemptModel.fromFirestore(missingDoc).id, 'missing_1');
-      expect(QuestionModel.fromFirestore(missingDoc).id, 'missing_1');
-      expect(QuestionBankModel.fromFirestore(missingDoc).id, 'missing_1');
-      expect(CompanyProfileModel.fromFirestore(missingDoc).id, 'missing_1');
       expect(
         CompanyCareerPageModel.fromFirestore(missingDoc).companyId,
         'missing_1',
@@ -884,7 +668,6 @@ void main() {
       expect(InterviewModel.fromFirestore(missingDoc).id, 'missing_1');
       expect(UserModel.fromFirestore(missingDoc).uid, 'missing_1');
       expect(CandidateProfileModel.fromFirestore(missingDoc).uid, 'missing_1');
-      expect(CandidateScorecardModel.fromFirestore(missingDoc).id, 'missing_1');
     });
 
     test('ApplicationStatus maps OFFER_EXTENDED, HIRED, SHORTLISTED, and EXAM_PENDING', () {
